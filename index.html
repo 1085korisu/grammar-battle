@@ -22,8 +22,8 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--paper);color:var(--ink);font-family:var(--display);font-size:16px;line-height:1.7;-webkit-text-size-adjust:100%}
-ruby{display:inline-block;position:relative;line-height:1.25;ruby-position:over;white-space:nowrap}
-rt{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);font-size:.48em;line-height:1;font-weight:500;letter-spacing:0;white-space:nowrap;text-align:center;margin-bottom:.05em}
+.rb{display:inline-block;position:relative;line-height:1.25;white-space:nowrap}
+.rt{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);font-size:.48em;line-height:1;font-weight:500;letter-spacing:0;white-space:nowrap;text-align:center;margin-bottom:.1em;font-feature-settings:normal}
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--persimmon);outline-offset:2px}
 .hide{display:none!important}
@@ -155,7 +155,7 @@ const DUR = {q:20, c:60, mt:120};  // 制限時間（秒）
 /* ---------- 小さな道具 ---------- */
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const R = s => esc(s).replace(/([一-鿿々〆]+)\[([^\]]+)\]/g, '<ruby>$1<rt>$2</rt></ruby>');
+const R = s => esc(s).replace(/([一-鿿々〆]+)\[([^\]]+)\]/g, '<span class="rb"><span class="rt">$2</span>$1</span>');
 const MEM = {};
 const LS = { get(k){ try{ return sessionStorage.getItem(k); }catch(e){ return MEM[k]||null; } }, set(k,v){ MEM[k]=v; try{ sessionStorage.setItem(k,v); }catch(e){} } };   // タブごとに保存（同じブラウザで複数タブを開いても、グループが混ざらない）
 const tm = k => TEAMS.find(t => t.k === k);
