@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文法バトル</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&family=Yusei+Magic&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+/* 教室の文法ゲーム：深い緑の下地に柿色の合図。先生の画面は大きく、学生のスマホは押しやすく。 */
+:root{
+  --ink:#1F2933; --pine:#1B4D4A; --leaf:#3A8F85; --persimmon:#E8743B; --paper:#FBFCFB; --mist:#EAF3F0; --line:#CBDDD8; --muted:#5E6F6B;
+  --red:#C4473D; --blue:#3F6CA8; --yellow:#E3A92B; --green:#4E8F3A; --good:#2E8B57; --bad:#C4473D;
+  --display:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Meiryo",sans-serif;
+  --marker:"Yusei Magic","Zen Maru Gothic","Meiryo",sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--display);font-size:16px;line-height:1.7;-webkit-text-size-adjust:100%}
+ruby{display:inline-block;position:relative;line-height:1.25;ruby-position:over;white-space:nowrap}
+rt{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);font-size:.48em;line-height:1;font-weight:500;letter-spacing:0;white-space:nowrap;text-align:center;margin-bottom:.05em}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--persimmon);outline-offset:2px}
+.hide{display:none!important}
+#app{min-height:100%;display:flex;flex-direction:column}
+.team-red{--tc:var(--red)} .team-blue{--tc:var(--blue)} .team-yellow{--tc:var(--yellow)} .team-green{--tc:var(--green)}
+.chip{display:inline-flex;align-items:center;gap:.4em;padding:.55em .7em .1em;line-height:1.3;border-radius:999px;background:var(--tc,var(--pine));color:#fff;font-weight:700}
+.team-yellow .chip,.chip.yellow{color:#3b2a00}
+.btn{border:0;border-radius:14px;padding:.7em 1.2em;font-weight:700;background:var(--pine);color:#fff;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.btn.alt{background:var(--persimmon)} .btn.ghost{background:#fff;color:var(--pine);border:2px solid var(--pine);box-shadow:none}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.note{color:var(--muted);font-size:.9em}
+.banner{background:#FFF4E5;border:1px solid #F0C98B;color:#6b4300;padding:.5em 1em;border-radius:10px;margin:.5em 1em}
+.sentence{font-weight:700;line-height:2.1}
+.blank{color:var(--persimmon);border-bottom:3px solid var(--persimmon);padding:0 .3em}
+.ans{color:var(--persimmon);border-bottom:3px solid var(--persimmon);padding:0 .1em}
+
+/* ---- モード選択 ---- */
+.home{flex:1;display:grid;place-items:center;padding:24px;background:var(--pine);color:#fff;text-align:center}
+.home h1{font-size:clamp(34px,8vw,64px);margin:.1em 0 .2em;font-weight:900}
+.home p{margin:.2em 0 1.2em;color:#CFE6E1}
+.home .choices{display:flex;flex-direction:column;gap:12px;max-width:420px;margin:0 auto}
+.home .btn{background:#fff;color:var(--pine);padding:.9em 1em;font-size:1.1rem}
+.home .btn.alt{background:var(--persimmon);color:#fff}
+
+/* ---- 学生（スマホ） ---- */
+.s-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:var(--pine);color:#fff;position:sticky;top:0;z-index:2}
+.s-head .chip{font-size:.95rem}
+.s-body{padding:16px 14px 40px;display:flex;flex-direction:column;gap:14px;max-width:640px;width:100%;margin:0 auto}
+.s-card{background:var(--mist);border-radius:16px;padding:14px 16px}
+.s-card.white{background:#fff;border:2px solid var(--line)}
+.s-opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.s-opt{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;border:3px solid var(--line);background:#fff;border-radius:16px;padding:12px;min-height:84px;font-weight:700;font-size:1.05rem;line-height:1.8}
+.s-opt .no{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--pine);color:#fff;font-size:.95rem}
+.s-opt.picked{border-color:var(--persimmon);background:#FFF1E8}
+.s-opt.right{border-color:var(--good);background:#E7F5EC} .s-opt.wrong{border-color:var(--bad);background:#FCEAE8}
+.s-opt:disabled{cursor:default}
+.s-opts.one{grid-template-columns:1fr}
+.timer{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+.timer .num{font-size:1.8em;font-weight:900;min-width:2.2ch;text-align:right}
+.tbar{flex:1;height:12px;border-radius:99px;background:var(--line);overflow:hidden}
+.tbar i{display:block;height:100%;background:var(--leaf);width:100%;transition:width .25s linear}
+.timer.low .num{color:var(--bad)} .timer.low .tbar i{background:var(--bad)}
+.s-text{width:100%;min-height:120px;border:3px solid var(--line);border-radius:14px;padding:12px;font:inherit;font-size:1.1rem;line-height:1.7;resize:vertical}
+.pill{display:inline-block;padding:.05em .7em;border-radius:99px;background:#fff;border:2px solid var(--line);font-weight:700}
+.bars{display:flex;flex-direction:column;gap:10px}
+.bar{display:grid;grid-template-columns:7em 1fr 3.5em;align-items:center;gap:10px}
+.bar .track{height:22px;background:var(--line);border-radius:99px;overflow:hidden}
+.bar .fill{display:block;height:100%;background:var(--tc);border-radius:99px;transition:width .5s}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:.6em 1.1em;border-radius:12px;z-index:10;max-width:90vw}
+
+/* ---- 先生（教室の画面） ---- */
+.teacher{font-size:clamp(13px,1.45vw,26px);height:100vh;max-height:100%;display:flex;flex-direction:column;background:var(--paper)}
+.t-top{display:flex;align-items:center;gap:1.2em;padding:.5em 1.4em;background:var(--pine);color:#fff}
+.t-top .title{font-weight:900;font-size:1.25em;white-space:nowrap}
+.t-top .timer{flex:1;max-width:34em;margin-left:auto}
+.t-top .tbar{background:#2F6A66;height:.9em}
+.t-top .tbar i{background:var(--persimmon)}
+.t-top .timer.low .tbar i{background:#FFB4A8}
+.t-top .timer .num{color:#fff}.t-top .timer.low .num{color:#FFB4A8}
+.t-stage{flex:1;min-height:0;overflow:auto;padding:1em 1.4em;display:flex;flex-direction:column;gap:.9em}
+.t-sentence{background:var(--mist);border-radius:1em;padding:.6em 1.2em .4em;font-size:1.9em;min-height:3.2em;display:block;line-height:2.3}
+.t-opts{display:grid;grid-template-columns:1fr 1fr;gap:.7em}
+.t-opt{position:relative;display:flex;align-items:center;gap:.7em;background:#fff;border:.2em solid var(--line);border-radius:1em;padding:.5em .9em;font-size:1.35em;font-weight:700;min-height:2.6em}
+.t-opt .no{flex:none;display:grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;background:var(--pine);color:#fff}
+.t-opt.right{border-color:var(--good);background:#E7F5EC} .t-opt.dim{opacity:.55}
+.t-opt .who{margin-left:auto;display:flex;gap:.3em;flex-wrap:wrap;justify-content:flex-end;font-size:.6em}
+.gstat{display:flex;gap:.7em;flex-wrap:wrap}
+.gstat .g{display:flex;align-items:center;gap:.5em;padding:.3em .9em;border-radius:99px;border:.15em solid var(--tc);background:#fff;font-weight:700}
+.gstat .g.done{background:var(--tc);color:#fff} .gstat .g.done.team-yellow{color:#3b2a00}
+.rank{display:flex;gap:.7em;flex-wrap:wrap}
+.rank .r{display:flex;align-items:center;gap:.5em;background:#fff;border:.15em solid var(--line);border-radius:.8em;padding:.3em .8em;font-weight:700}
+.rank .r b{font-size:1.4em;color:var(--persimmon)}
+.t-expl{display:grid;grid-template-columns:1fr 1fr;gap:.7em}
+.t-card{background:#fff;border:.12em solid var(--line);border-radius:.9em;padding:.5em .9em;font-size:1.05em}
+.t-card h3{margin:0 0 .1em;font-size:.85em;color:var(--leaf)}
+.t-point{background:var(--pine);color:#fff;border-radius:.9em;padding:.4em 1em;font-weight:700;font-size:1.15em}
+.t-bottom{display:flex;align-items:center;gap:.8em;padding:.5em 1.2em;border-top:.12em solid var(--line);background:#fff}
+.score{display:flex;gap:.5em;flex-wrap:wrap}
+.score .s{display:flex;align-items:center;gap:.4em;font-weight:900;padding:.1em .7em;border-radius:99px;background:var(--tc);color:#fff;font-variant-numeric:tabular-nums}
+.score .s.team-yellow{color:#3b2a00}
+.score .s b{font-size:1.3em}
+.t-ctrl{margin-left:auto;display:flex;gap:.5em;flex-wrap:wrap}
+.t-ctrl .btn{font-size:.95em;padding:.55em 1em}
+/* ホワイトボード */
+.wb{flex:1;min-height:0;background:#fff;border-radius:1em;border:.5em solid #C9D2D0;box-shadow:inset 0 0 0 .1em #E6ECEA,0 .2em .6em rgba(0,0,0,.12);padding:.8em 1em;display:flex;flex-direction:column;gap:.7em;
+  background-image:linear-gradient(#F0F5F4 1px,transparent 1px),linear-gradient(90deg,#F0F5F4 1px,transparent 1px);background-size:2.2em 2.2em;background-color:#fff}
+.wb-cue{font-family:var(--marker);font-size:1.5em;color:#12324f}
+.wb-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:.9em}
+.sticky{position:relative;background:#fff;border:.18em solid var(--tc);border-radius:.8em;padding:.5em .9em 1em;display:flex;flex-direction:column;gap:.3em;min-height:7em;transform:rotate(var(--rot,0deg));box-shadow:0 .15em .4em rgba(0,0,0,.14)}
+.sticky:nth-child(1){--rot:-.6deg}.sticky:nth-child(2){--rot:.5deg}.sticky:nth-child(3){--rot:.4deg}.sticky:nth-child(4){--rot:-.4deg}
+.sticky .tag{align-self:flex-start;font-size:.8em}
+.sticky .txt{font-family:var(--marker);font-size:1.5em;line-height:1.55;word-break:break-word}
+.sticky.empty .txt{color:#9aa8a5}
+.sticky .star{position:absolute;right:.5em;top:.4em;border:0;background:transparent;font-size:1.8em;line-height:1;color:#C9D2D0}
+.sticky.best{background:#FFF8DC;border-width:.3em}
+.sticky.best .star{color:var(--yellow)}
+.sticky.model{background:#E7F5EC;border-color:var(--good)}
+.bigscore{display:flex;flex-direction:column;gap:.7em;flex:1;justify-content:center}
+.bigscore .row{display:grid;grid-template-columns:8em 1fr 4em;gap:1em;align-items:center;font-size:1.6em;font-weight:900}
+.bigscore .track{height:1.6em;background:var(--mist);border-radius:99px;overflow:hidden}
+.bigscore .fill{display:block;height:100%;background:var(--tc);border-radius:99px;transition:width .8s}
+.lobby-card{margin:auto;text-align:center;display:flex;flex-direction:column;gap:1em;align-items:center}
+.lobby-card h2{font-size:2.4em;margin:0}
+.counts{display:flex;gap:.8em;flex-wrap:wrap;justify-content:center}
+.counts .c{background:#fff;border:.15em solid var(--tc);border-radius:1em;padding:.4em 1em;font-weight:700;font-size:1.2em}
+.sit{background:var(--mist);border-radius:.9em;padding:.4em 1em;font-size:1.15em}
+.hint{color:var(--muted);font-size:.95em}
+.dialog{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:9}
+.dialog .box{background:#fff;border-radius:16px;padding:20px;max-width:420px;display:flex;flex-direction:column;gap:12px}
+@media (max-width:520px){.s-opts{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const DATA = {"items":[{"n":1,"g":"〜にせよ（たとえ〜にせよ）","pre":"たとえ 雨[あめ]が 降[ふ]る","post":"、試合[しあい]は あります。","opts":["にすると","としたら","として","にせよ"],"ans":4,"ansText":"にせよ","imi":"「たとえ A にせよ B」＝ A でも、B は 変[か]わらない","kata":"たとえ ＋ 普通形[ふつうけい] ＋ にせよ","ex":"たとえ 少[すこ]しにせよ、毎日[まいにち] 復習[ふくしゅう]しましょう。","point":"「たとえ」が あったら →「〜でも」の 意味[いみ]！","cue":"大変[たいへん] ／ 日本[にほん]で 働[はたら]きたい","model":"たとえ 大変[たいへん]にせよ、日本[にほん]で 働[はたら]きたい。","why":{"1":"「もし〜なら」の 意味[いみ]。「たとえ」と 合[あ]わない","2":"「もし〜なら」の 意味[いみ]。「〜でも」ではない","3":"「〜という 資格[しかく]で」の 意味[いみ]。文[ぶん]が つながらない"}},{"n":2,"g":"〜はともかく","pre":"味[あじ]","post":"、この 店[みせ]は 安[やす]くて いいです。","opts":["を問[と]わず","はともかく","を抜[ぬ]きにして","にかかわりなく"],"ans":2,"ansText":"はともかく","imi":"「A はともかく B」＝ A は 今[いま]は 考[かんが]えない。B が 大切[たいせつ]","kata":"名詞[めいし] ＋ はともかく","ex":"値段[ねだん]は ともかく、この かばんは デザインが すてきです。","point":"「A は ともかく B」＝ A より B が 大事[だいじ]！","cue":"顔[かお] ／ 性格[せいかく]","model":"顔[かお]は ともかく、性格[せいかく]は いい 人[ひと]です。","why":{"1":"「男女[だんじょ]を 問[と]わず」など 違[ちが]いの ある ことばと 使[つか]う","3":"「〜を 抜[ぬ]いて」の 意味[いみ]。文[ぶん]が へん","4":"1と 同[おな]じ。「味[あじ]」だけでは 使[つか]えない"}},{"n":3,"g":"〜どころか","pre":"今日[きょう]は 晴[は]れると いう 天気予報[てんきよほう]でしたが、晴[は]れる","post":"、雨[あめ]まで 降[ふ]ってきました。","opts":["ばかりで","ばかりか","どころか","ところが"],"ans":3,"ansText":"どころか","imi":"「A どころか B」＝ A ではなく、反対[はんたい]の B（もっと すごい B）","kata":"普通形[ふつうけい] ＋ どころか","ex":"彼[かれ]は 日本語[にほんご]が 話[はな]せるどころか、ひらがなも 読[よ]めません。","point":"思[おも]った ことと 反対[はんたい]に なったら「どころか」！","cue":"日本[にほん]の 夏[なつ] ／ すずしい","model":"日本[にほん]の 夏[なつ]は すずしいどころか、とても 暑[あつ]い。","why":{"1":"「〜だけ」の 意味[いみ]。反対[はんたい]の 意味[いみ]に ならない","2":"「A だけでなく B も」。「晴[は]れる」と つながらない","4":"文[ぶん]の はじめに 使[つか]う（「…。ところが、〜」）"}},{"n":4,"g":"〜はさておき","pre":"難[むずか]しい こと","post":"、この 料理[りょうり]が おいしい ことは わたしにも わかります。","opts":["もかまわず","はさておき","にもとづいて","のもとで"],"ans":2,"ansText":"はさておき","imi":"「A はさておき B」＝ A は 今[いま]は 置[お]いておく。B を 話[はな]す","kata":"名詞[めいし] ＋ はさておき","ex":"仕事[しごと]は さておき、まず ごはんを 食[た]べましょう。","point":"「A はさておき B」＝ 先[さき]に B を 話[はな]す！","cue":"テスト ／ 週末[しゅうまつ]は 休[やす]みたい","model":"テストは さておき、週末[しゅうまつ]は ゆっくり 休[やす]みたい。","why":{"1":"「〜を 気[き]にしないで」（雨[あめ]にも かまわず 走[はし]る）","3":"「〜を もとに して」（データに もとづいて）","4":"「〜の 下[した]で」（先生[せんせい]の もとで 勉強[べんきょう]する）"}},{"n":5,"g":"〜にもかかわらず","pre":"雨[あめ]が","post":"、お祭[まつ]りは 続[つづ]いています。","opts":["降[ふ]っている にもかかわらず","降[ふ]っている といっても","降[ふ]りながらも","降[ふ]りつつ"],"ans":1,"ansText":"降[ふ]っている にもかかわらず","imi":"「A にもかかわらず B」＝ A なのに B（思[おも]う ことと 逆[ぎゃく]の 結果[けっか]）","kata":"普通形[ふつうけい] ＋ にもかかわらず","ex":"熱[ねつ]が あるにもかかわらず、彼[かれ]は 学校[がっこう]へ 来[き]ました。","point":"主語[しゅご]が ちがう 2つの 文[ぶん]は「にもかかわらず」！","cue":"雪[ゆき]が 降[ふ]る ／ 学校[がっこう]に 来[き]た","model":"雪[ゆき]が 降[ふ]っているにもかかわらず、学校[がっこう]に 来[き]ました。","why":{"2":"A を 少[すこ]し 訂正[ていせい]する とき（「雨[あめ]と いっても 小雨[こさめ]です」）","3":"主語[しゅご]が 同[おな]じ とき だけ 使[つか]う","4":"3と 同[おな]じ。「雨[あめ]」と「お祭[まつ]り」は 主語[しゅご]が 違[ちが]う"}},{"n":6,"g":"〜にかかわらず","pre":"この 学校[がっこう]では、国籍[こくせき]","post":"、だれでも 参加[さんか]できます。","opts":["にそって","にしたがって","にもかかわらず","にかかわらず"],"ans":4,"ansText":"にかかわらず","imi":"「A にかかわらず B」＝ A は 関係[かんけい]なく B（A が 違[ちが]っても 同[おな]じ）","kata":"名詞[めいし] ＋ にかかわらず","ex":"天気[てんき]に かかわらず、明日[あした]は 出[で]かけます。","point":"「A に かかわらず」＝ A は 関係[かんけい]ない！","cue":"上手[じょうず]・下手[へた] ／ 歌[うた]は 楽[たの]しい","model":"上手[じょうず]下手[へた]に かかわらず、歌[うた]は 楽[たの]しいです。","why":{"1":"「〜の とおりに」（ルールに そって）","2":"「〜と いっしょに 変[か]わる」（年齢[ねんれい]に したがって）","3":"「〜なのに」。5番[ばん]と 比[くら]べよう"}},{"n":7,"g":"〜としたら","pre":"旅行[りょこう]に","post":"、春[はる]が いいと 友[とも]だちに 言[い]われました。","opts":["行[い]こうものなら","行[い]くものなら","行[い]くとしたら","行[い]こうとしたら"],"ans":3,"ansText":"行[い]くとしたら","imi":"「A としたら B」＝ もし A と 考[かんが]えたら B（仮[かり]の 話[はなし]）","kata":"普通形[ふつうけい] ＋ としたら","ex":"引[ひ]っ越[こ]しを するとしたら、どこが いいですか。","point":"「もし〜と 考[かんが]えたら」は「としたら」！","cue":"宝[たから]くじが 当[あ]たる ／ 何[なに]を 買[か]う？","model":"宝[たから]くじが 当[あ]たったとしたら、家[いえ]を 買[か]いたい。","why":{"1":"「行[い]ったら 大変[たいへん]な ことに なる」","2":"普通[ふつう]は 使[つか]わない（9番[ばん]の「〜れるものなら」）","4":"「行[い]こうと した とき、〜が 起[お]きた」"}},{"n":8,"g":"〜となると","pre":"山田[やまだ]さんは サッカーの こと","post":"、ごはんも 忘[わす]れるほどです。","opts":["はさておき","はともかく","とすると","となると"],"ans":4,"ansText":"となると","imi":"「A となると B」＝ A の ことに なると、普段[ふだん]と 違[ちが]う B","kata":"名詞[めいし] ＋ となると","ex":"弟[おとうと]は 普段[ふだん] 静[しず]かですが、ゲームの こととなると よく 話[はな]します。","point":"「〜の ことに なると」＝ いつもと ちがう！","cue":"友[とも]だち ／ 料理[りょうり]","model":"友[とも]だちは 料理[りょうり]の こととなると、人[ひと]が 変[か]わる。","why":{"1":"「A は 置[お]いておく」の 意味[いみ]。文[ぶん]が つながらない","2":"1と 同[おな]じ。意味[いみ]が 合[あ]わない","3":"「もし A なら」。「普段[ふだん]と 違[ちが]う」の 意味[いみ]は ない"}},{"n":9,"g":"〜ものなら","pre":"疲[つか]れました。明日[あした] 学校[がっこう]を","post":"、休[やす]みたいです。（でも テストが あります）","opts":["休[やす]めるものなら","休[やす]めないことには","休[やす]もうものなら","休[やす]めないことでは"],"ans":1,"ansText":"休[やす]めるものなら","imi":"「〜れるものなら〜たい」＝ 難[むずか]しいけど、できるなら〜","kata":"可能形[かのうけい] ＋ ものなら（〜たい）","ex":"行[い]けるものなら、明日[あした] 行[い]きたいです。（でも 仕事[しごと]が あります）","point":"できないけど、できるなら…は「〜れるものなら」！","cue":"空[そら]を 飛[と]びたい","model":"飛[と]べるものなら、空[そら]を 飛[と]びたい。","why":{"2":"「休[やす]めないと 〜できない」の 意味[いみ]","3":"「休[やす]もうと したら 悪[わる]い ことが…」","4":"文[ぶん]として 不自然[ふしぜん]"}},{"n":10,"g":"〜ていながら","pre":"わたしは 日本[にほん]に 3年[ねん]も","post":"、日本語[にほんご]が あまり 話[はな]せません。","opts":["住[す]んだにしても","住[す]んだからといって","住[す]んでいながら","住[す]んでこのかた"],"ans":3,"ansText":"住[す]んでいながら","imi":"「A ていながら B」＝ A なのに B（よく ない 結果[けっか]・不思議[ふしぎ]な こと）","kata":"V-て いながら（て形[けい] ＋ いながら）","ex":"彼[かれ]は 知[し]っていながら、何[なに]も 教[おし]えて くれませんでした。","point":"「〜のに」の 意味[いみ]は「ていながら」！","cue":"答[こた]えを 知[し]っている ／ 言[い]わない","model":"答[こた]えを 知[し]っていながら、言[い]いませんでした。","why":{"1":"「住[す]んだと しても」。仮定[かてい]の 話[はなし]に なる","2":"「住[す]んだから…とは 限[かぎ]らない」の 意味[いみ]","4":"「住[す]んでから 今[いま]まで」。「3年[ねん]も」と 合[あ]わない"}},{"n":11,"g":"〜といえば〜","pre":"駅[えき]から 学校[がっこう]まで","post":"歩[ある]けるけど、30分[ぷん]も かかりますよ。","opts":["歩[ある]けるとすると","歩[ある]くと","歩[ある]けるといえば","歩[ある]くといえば"],"ans":3,"ansText":"歩[ある]けるといえば","imi":"「A といえば A（けど）」＝ たしかに A だけど、問題[もんだい]が ある","kata":"同[おな]じ ことばを くり返[かえ]す：A ＋ といえば ＋ A","ex":"おいしいと いえば おいしいけど、高[たか]すぎます。","point":"同[おな]じ ことばを 2回[かい] 言[い]う！（〜といえば〜）","cue":"日本語[にほんご]が 話[はな]せる ／ 上手[じょうず]じゃない","model":"話[はな]せるといえば 話[はな]せるけど、まだ 上手[じょうず]じゃない。","why":{"1":"「もし 歩[ある]けるなら」。あとの 文[ぶん]と つながらない","2":"「歩[ある]いたら」。くり返[かえ]しの 形[かたち]に ならない","4":"「歩[ある]ける」と くり返[かえ]しが 合[あ]わない"}},{"n":12,"g":"〜つつあるとはいうものの","pre":"日本語[にほんご]は 少[すこ]しずつ","post":"、まだ 会話[かいわ]は 難[むずか]しいです。","opts":["上手[じょうず]に なるばかりだと いって","上手[じょうず]に なりつつあるとは いうものの","上手[じょうず]に なりつつあると いって","上手[じょうず]に なるばかりだとは いうものの"],"ans":2,"ansText":"上手[じょうず]に なりつつあるとは いうものの","imi":"「〜つつあるとはいうものの」＝ 少[すこ]しずつ〜しているが、まだ…","kata":"V-ます ＋ つつある ＋ とはいうものの","ex":"春[はる]に なりつつあるとはいうものの、まだ 寒[さむ]いです。","point":"「つつある」＝ 少[すこ]しずつ 変[か]わっている！","cue":"日本[にほん]の 生活[せいかつ] ／ さびしい","model":"日本[にほん]の 生活[せいかつ]に なれつつあるとはいうものの、まだ さびしい。","why":{"1":"「ばかり」は 悪[わる]い 変化[へんか]に 使[つか]う","3":"「ものの」が ない。「〜が、まだ…」の 意味[いみ]に ならない","4":"「ばかり」は 悪[わる]い 変化[へんか]に 使[つか]う"}},{"n":13,"g":"〜というわけではない","pre":"この マンガは","post":"が、大人[おとな]の 読者[どくしゃ]も 多[おお]いです。","opts":["子[こ]ども向[む]け というわけではない","子[こ]ども向[む]け ということではない","子[こ]どもに 向[む]けるわけではない","子[こ]どもに 向[む]けることではない"],"ans":1,"ansText":"子[こ]ども向[む]け というわけではない","imi":"「〜というわけではない」＝ 全部[ぜんぶ]が〜と いうわけでは ない","kata":"普通形[ふつうけい] ＋ というわけではない","ex":"高[たか]い ものが おいしいと いうわけでは ありません。","point":"「全部[ぜんぶ]〜では ない」＝ 一部[いちぶ]だけ 否定[ひてい]！","cue":"ネパール人[じん] ／ からい 物[もの]が 好[す]き","model":"ネパール人[じん]は みんな からい 物[もの]が 好[す]きというわけではない。","why":{"2":"この 文法[ぶんぽう]は「わけ」の 形[かたち]で 覚[おぼ]えよう","3":"「向[む]ける」は 人[ひと]が する こと。文[ぶん]が へん","4":"3と 同[おな]じ"}},{"n":14,"g":"〜とは〜というものだ","pre":"「宿題[しゅくだい]」とは、家[いえ]で やる 勉強[べんきょう]","post":"。","opts":["のはずだ","というものだ","というばかりだ","のものだ"],"ans":2,"ansText":"というものだ","imi":"「A とは B というものだ」＝ A は B の ことだ（説明[せつめい]）","kata":"〜とは ＋ 普通形[ふつうけい] ＋ というものだ","ex":"「友[とも]だち」とは、困[こま]った とき 助[たす]けあう 人[ひと] というものだ。","point":"「とは」で ことばを 説明[せつめい]する 文[ぶん]！","cue":"「ふるさと」","model":"「ふるさと」とは、心[こころ]の 中[なか]に いつも ある 場所[ばしょ]というものだ。","why":{"1":"「きっと〜」の 意味[いみ]。説明[せつめい]では ない","3":"こんな 文法[ぶんぽう]は ない","4":"「勉強[べんきょう]の もの」では 文[ぶん]が へん"}},{"n":15,"g":"〜ものですか","pre":"あの 店[みせ]が","post":"。とても 高[たか]いですよ。","opts":["安[やす]いことですか","安[やす]いものですか","安[やす]いはずですか","安[やす]いというものですか"],"ans":2,"ansText":"安[やす]いものですか","imi":"「〜ものですか」＝ 絶対[ぜったい]に〜ない（強[つよ]い 否定[ひてい]）","kata":"普通形[ふつうけい] ＋ ものですか（疑問[ぎもん]の 形[かたち]で「違[ちが]う」と 言[い]う）","ex":"有名[ゆうめい]な 店[みせ]が 安[やす]いものですか。（＝安[やす]くない）","point":"言[い]い方[かた]は 質問[しつもん]、気持[きも]ちは「絶対[ぜったい] ちがう」！","cue":"宿題[しゅくだい]が 少[すく]ない","model":"宿題[しゅくだい]が 少[すく]ないものですか！ いつも たくさん あります。","why":{"1":"「ことですか」は 否定[ひてい]の 意味[いみ]に ならない","3":"本当[ほんとう]の 質問[しつもん]に なる","4":"「というものではない」の 形[かたち]。ここは 違[ちが]う"}}],"missions":[]};
+const KEEP = [1,2,3,5,6,7,8,9,10,13];   // 出題する10問（課の番号）
+const ITEMS = DATA.items.filter(x => KEEP.includes(x.n)), MISSIONS = DATA.missions;
+const NQ = ITEMS.length;
+const FREE = [2,5,8,10,13];   // お題なし：その文型で自由に文をつくる課
+const isFree = it => FREE.includes(it.n);
+const cueHTML = it => isFree(it) ? `<b>${R('自由[じゆう]に 文[ぶん]を 作[つく]ろう')}</b>　<span class="ans">${esc(it.g)}</span> ${R('を 使[つか]って、自分[じぶん]の ことを 1文[ぶん]')}` : `<b>${R('お題[だい]')}</b>　${R(it.cue)}　<span class="hint">（${esc(it.g)}）</span>`;
+const TEAMS = [
+  {k:'red', n:'赤[あか]'}, {k:'blue', n:'青[あお]'}, {k:'yellow', n:'黄[き]いろ'}, {k:'green', n:'緑[みどり]'}
+];
+const PTS = [3,2,1,1];            // 正解した順位ごとの点
+const DUR = {q:20, c:60, mt:120};  // 制限時間（秒）
+/* ---------- 小さな道具 ---------- */
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R = s => esc(s).replace(/([一-鿿々〆]+)\[([^\]]+)\]/g, '<ruby>$1<rt>$2</rt></ruby>');
+const MEM = {};
+const LS = { get(k){ try{ return sessionStorage.getItem(k); }catch(e){ return MEM[k]||null; } }, set(k,v){ MEM[k]=v; try{ sessionStorage.setItem(k,v); }catch(e){} } };   // タブごとに保存（同じブラウザで複数タブを開いても、グループが混ざらない）
+const tm = k => TEAMS.find(t => t.k === k);
+const teamChip = k => `<span class="chip team-${k}">${R(tm(k).n)} チーム</span>`;
+const clone = o => JSON.parse(JSON.stringify(o));
+const FB_CONFIG = {
+  apiKey: "AIzaSyAsTIqmVgcsMA83LDmzkpDRga86LwwQIJ8",
+  authDomain: "grammar-battle-c18ae.firebaseapp.com",
+  databaseURL: "https://grammar-battle-c18ae-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "grammar-battle-c18ae",
+  storageBucket: "grammar-battle-c18ae.firebasestorage.app",
+  messagingSenderId: "857060179025",
+  appId: "1:857060179025:web:9c32d44eb222f763114c70"
+};
+/* Firebase Realtime Database を、doc / collection の形で使えるようにする薄い層 */
+function flat(o, pre, out){ Object.keys(o).forEach(k => { const v = o[k], p = pre ? pre+'/'+k : k; if (v && typeof v==='object' && !Array.isArray(v) && Object.keys(v).length) flat(v, p, out); else out[p] = v; }); return out; }
+async function connectDb(){
+  if (!window.firebase) return null;
+  try{
+    firebase.initializeApp(FB_CONFIG);
+    const cred = await firebase.auth().signInAnonymously();
+    const rdb = firebase.database();
+    const docRef = path => { const ref = rdb.ref(path); return {
+      id: path.split('/').pop(),
+      get: async () => { const sn = await ref.once('value'); return { exists: sn.exists(), data: () => sn.val() }; },
+      set: d => ref.set(d),
+      update: d => ref.update(flat(d, '', {})),
+      acquire: async o => { const r = await ref.transaction(cur => cur === null ? (o.data || {holder:o.holder}) : undefined); return { acquired: !!r.committed }; },
+      onSnapshot: (cb, err) => { const f = sn => cb({ exists: sn.exists(), data: () => sn.val() }); ref.on('value', f, err); return () => ref.off('value', f); }
+    }; };
+    return { uid: cred.user.uid, db: {
+      doc: docRef,
+      collection: path => ({ onSnapshot: (cb, err) => { const ref = rdb.ref(path); const f = sn => { const docs = []; sn.forEach(c => { docs.push({ id: c.key, data: () => c.val() }); }); cb({ docs }); }; ref.on('value', f, err); return () => ref.off('value', f); } })
+    } };
+  }catch(e){ console.error(e); return null; }
+}
+const sentHTML = (it, ans) => R(it.pre) + (ans ? `<span class="ans">${R(it.ansText)}</span>` : `<span class="blank">（　　　）</span>`) + R(it.post);
+
+/* ---------- 進行表（先生が進める順番） ---------- */
+const FLOW = [];
+ITEMS.forEach((it,i) => {
+  FLOW.push({s:'q', qi:i}, {s:'a', qi:i}, {s:'c', qi:i});
+  if (i===4 || i===NQ-1) FLOW.push({s:'score', round: i===4?1:2});
+});
+FLOW.push({s:'end'});
+const flowIndex = st => FLOW.findIndex(f => f.s===st.screen && (f.qi===undefined||f.qi===st.qi) && (f.mi===undefined||f.mi===st.mi) && (f.ti===undefined||f.ti===st.ti) && (f.round===undefined||f.round===st.round));
+
+/* ---------- 状態 ---------- */
+let db=null, user=null, uid=null, canTeach=(location.hash==='#sensei'), online=false, mode=null, errMsg='';
+let state = defaultState();
+let answers = {}, sents = {}, players = {};
+let me = { team: LS.get('gb_team'), name: LS.get('gb_name')||'', dev: LS.get('gb_dev') || (()=>{ const d='d'+Math.random().toString(36).slice(2,10); LS.set('gb_dev',d); return d; })() };
+let recvAt = Date.now(), lastKey = '';
+const drafts = {};
+let solo = { i:0, step:'q', pick:null, score:0, missed:[], done:false };
+function defaultState(){ return { screen:'lobby', sid:'', round:0, qi:0, mi:0, ti:0, t0:0, dur:20, model:false, awards:{}, best:{}, manual:{} }; }
+
+function stateKey(){ return [state.screen,state.qi,state.mi,state.ti,state.t0].join('|'); }
+function onState(){ const k = stateKey(); if (k !== lastKey){ lastKey = k; recvAt = Date.now(); const a = document.activeElement; if (a && a.blur) a.blur(); } render(); }
+
+/* 先生の書き込み（直列化）。画面にはすぐ反映する */
+let writing = Promise.resolve();
+function merge(t, p){ Object.keys(p).forEach(k => { if (p[k] && typeof p[k]==='object' && !Array.isArray(p[k])) { t[k] = (t[k] && typeof t[k]==='object') ? t[k] : {}; merge(t[k], p[k]); } else t[k] = p[k]; }); }
+function patch(p, replace){
+  if (replace) state = Object.assign(defaultState(), clone(p)); else merge(state, clone(p));
+  onState();
+  if (!db) return;
+  writing = writing.then(async () => {
+    try{
+      const ref = db.doc('game/state');
+      if (replace) await ref.set(clone(state));
+      else { const s = await ref.get(); if (s.exists) await ref.update(clone(p)); else await ref.set(clone(state)); }
+    }catch(e){ errMsg = '先生の画面の保存に失敗しました。ページを開き直してください。'; render(); }
+  });
+}
+
+/* ---------- 得点 ---------- */
+function qResult(qi){
+  const it = ITEMS[qi], rows = [];
+  TEAMS.forEach(t => { const a = answers[`${state.sid}_q${qi}_${t.k}`]; if (a && typeof a.choice==='number') rows.push({team:t.k, choice:a.choice, ms:a.ms||0, ok:a.choice===it.ans}); });
+  const ok = rows.filter(r => r.ok).sort((x,y) => x.ms-y.ms);
+  rows.forEach(r => { const i = ok.indexOf(r); r.rank = i>=0 ? i+1 : 0; r.pts = i>=0 ? PTS[Math.min(i,PTS.length-1)] : 0; });
+  return rows.sort((x,y) => (y.pts-x.pts) || (x.ms-y.ms));
+}
+function total(team){
+  let t = 0;
+  Object.values(state.awards||{}).forEach(a => { t += (a && a[team]) || 0; });
+  Object.values(state.best||{}).forEach(b => { if (b === team) t += 2; });
+  return t + ((state.manual && state.manual[team]) || 0);
+}
+const scoreHTML = () => `<div class="score">${TEAMS.map(t => `<span class="s team-${t.k}" style="background:var(--tc)">${R(t.n)}<b>${total(t.k)}</b>点</span>`).join('')}</div>`;
+
+/* ---------- 同期の準備 ---------- */
+async function init(){
+  render();
+  const conn = await connectDb(); if (conn){ db = conn.db; uid = conn.uid; }
+  canTeach = location.hash === '#sensei';   // 先生は、リンクの最後に #sensei を付けて開く
+  if (db){
+    online = true;
+    const bad = e => { errMsg = 'つながりが 切れました。ページを 開き直して ください。'; render(); };
+    db.doc('game/state').onSnapshot(s => { state = Object.assign(defaultState(), s.exists ? clone(s.data()) : {}); if (!['lobby','q','a','c','score','end'].includes(state.screen) || state.qi>=NQ) state = defaultState(); onState(); }, bad);
+    db.collection('answers').onSnapshot(q => { answers = {}; q.docs.forEach(d => answers[d.id] = d.data()); soft(); }, bad);
+    db.collection('sentences').onSnapshot(q => { sents = {}; q.docs.forEach(d => sents[d.id] = d.data()); soft(); }, bad);
+    db.collection('players').onSnapshot(q => { players = {}; q.docs.forEach(d => players[d.id] = d.data()); soft(); }, bad);
+    if (mode==='student' && me.team) register();
+  }
+  render();
+}
+let softT = null; function soft(){ clearTimeout(softT); softT = setTimeout(render, 120); }
+
+/* ---------- 画面の振り分け ---------- */
+let pendingRender = false;
+function typing(){ const a = document.activeElement; return a && a.tagName==='TEXTAREA'; }
+function render(){
+  if (typing()){ pendingRender = true; return; }
+  pendingRender = false;
+  const app = $('#app');
+  if (!mode) app.innerHTML = homeHTML();
+  else if (mode==='teacher') app.innerHTML = `<div class="teacher">${teacherHTML()}</div>`;
+  else if (mode==='student') app.innerHTML = studentHTML();
+  else app.innerHTML = soloHTML();
+  const ta = $('#s-text'); if (ta){ const key = ta.dataset.key; if (drafts[key] != null) ta.value = drafts[key]; }
+  tick();
+}
+document.addEventListener('focusout', () => { if (pendingRender) setTimeout(render, 50); });
+document.addEventListener('input', e => { if (e.target.id==='s-text') drafts[e.target.dataset.key] = e.target.value; });
+
+function homeHTML(){
+  return `<div class="home"><div>
+    <div style="opacity:.8">1週間[しゅうかん]の 復習[ふくしゅう]</div>
+    <h1>${R('文法[ぶんぽう]')} バトル！</h1>
+    <p>${errMsg ? esc(errMsg) : (db ? R('つながりました') : R('つながって いません（ひとりで 練習[れんしゅう]は できます）'))}</p>
+    <div class="choices">
+      ${canTeach ? `<button class="btn alt" data-act="mode" data-v="teacher">${R('先生[せんせい]（教室[きょうしつ]の 画面[がめん]）')}</button>` : ''}
+      <button class="btn" data-act="mode" data-v="student">${R('学生[がくせい]（グループで 参加[さんか]）')}</button>
+      <button class="btn" data-act="mode" data-v="solo">${R('ひとりで 練習[れんしゅう]')}</button>
+    </div></div></div>`;
+}
+
+/* ========== 先生（教室の画面） ========== */
+function timerHTML(){ return `<div class="timer" data-timer><span class="num">--</span><div class="tbar"><i></i></div></div>`; }
+function titleOf(){
+  const s = state.screen;
+  if (s==='lobby') return '文法[ぶんぽう] バトル';
+  if (s==='q'||s==='a') return `指[ゆび]クイズ ${state.qi+1}/${NQ}`.replace('指[ゆび]クイズ','早押[はやお]しクイズ');
+  if (s==='c') return `${isFree(ITEMS[state.qi]) ? '自由[じゆう]' : ''}チャレンジ ${state.qi+1}/${NQ}`;
+  if (s==='score') return 'ここまでの 得点[とくてん]';
+  if (s==='mt') return `ミッション ${state.mi+1}｜${MISSIONS[state.mi].name}`;
+  return 'おつかれさま！';
+}
+function teacherHTML(){
+  const s = state.screen, flow = flowIndex(state);
+  const showTimer = (s==='q'||s==='c'||s==='mt');
+  let stage = '', ctrl = '';
+  const nav = (back, next, extra='') => `${extra}${back?`<button class="btn ghost" data-act="prev">◀ ${R('前[まえ]へ')}</button>`:''}<button class="btn alt" data-act="next">${next} ▶</button>`;
+  if (s==='lobby'){
+    const cnt = TEAMS.map(t => `<span class="c team-${t.k}" style="border-color:var(--tc)">${R(t.n)} チーム：${Object.values(players).filter(p => p.team===t.k).length}${R('台[だい]')}</span>`).join('');
+    stage = `<div class="lobby-card"><h2>${R('学生[がくせい]の スマホで 参加[さんか]しよう')}</h2>
+      <div class="counts">${cnt}</div>
+      <div class="hint">${db ? R('学生[がくせい]は このページを 開いて「学生[がくせい]」を 選[えら]び、グループを 決[き]めます') : R('つながって いません。デモの 画面[がめん]だけ 使[つか]えます')}</div></div>`;
+    ctrl = `<button class="btn alt" data-act="start">${R('はじめる')} ▶</button>`;
+  } else if (s==='q' || s==='a'){
+    const it = ITEMS[state.qi], rows = qResult(state.qi), reveal = s==='a';
+    const by = n => rows.filter(r => r.choice===n);
+    stage = `<div class="t-sentence sentence">${sentHTML(it, reveal)}</div>
+      <div class="t-opts">${it.opts.map((o,k) => `<div class="t-opt ${reveal ? (k+1===it.ans?'right':'dim') : ''}"><span class="no">${k+1}</span><span>${R(o)}</span>${reveal ? `<span class="who">${by(k+1).map(r => `<span class="chip team-${r.team}">${R(tm(r.team).n)}</span>`).join('')}</span>` : ''}</div>`).join('')}</div>`;
+    if (!reveal){
+      stage += `<div class="gstat">${TEAMS.map(t => { const a = answers[`${state.sid}_q${state.qi}_${t.k}`]; return `<span class="g team-${t.k} ${a?'done':''}" style="--tc:var(--${t.k})"><span>${R(t.n)} ${a ? R('回答[かいとう]ずみ ✓') : R('考[かんが]え中[ちゅう]…')}</span></span>`; }).join('')}</div>`;
+    } else {
+      stage += `<div class="rank">${rows.length ? rows.map(r => `<span class="r team-${r.team}">${teamChip(r.team)} ${r.ok ? `<b>+${r.pts}</b>点 <span class="note">${(r.ms/1000).toFixed(1)}${R('秒[びょう]')}</span>` : `<span class="note">× ${r.choice}${R('番[ばん]')}</span>`}</span>`).join('') : `<span class="note">${R('回答[かいとう]した グループは ありません')}</span>`}</div>
+        <div class="t-expl"><div class="t-card"><h3>${R('意味[いみ]')}</h3>${R(it.imi)}</div><div class="t-card"><h3>${R('形[かたち]')}</h3>${R(it.kata)}</div></div>
+        <div class="t-point">★ ${R(it.point)}</div>`;
+    }
+    ctrl = s==='q'
+      ? `<button class="btn ghost" data-act="dur" data-v="-10">−10</button><button class="btn ghost" data-act="dur" data-v="10">+10</button>${nav(flow>0, R('答[こた]えを 見[み]る'))}`
+      : nav(true, R('チャレンジへ'));
+  } else if (s==='c' || s==='mt'){
+    const key = s==='c' ? `c${state.qi}` : `m${state.mi}_${state.ti}`;
+    let cue, model, hint='';
+    if (s==='c'){ const it = ITEMS[state.qi]; cue = cueHTML(it); model = it.model; }
+    else { const m = MISSIONS[state.mi], t = m.tasks[state.ti]; cue = `<b>${state.ti+1}.</b> ${R(t.t)}　<span class="hint">（${esc(t.g)}）</span>`; model = t.model; hint = `<div class="sit">${R(m.sit)}</div>`; }
+    const bestTeam = (state.best||{})[key];
+    const notes = TEAMS.map(t => { const d = sents[`${state.sid}_${key}_${t.k}`]; const txt = d && d.text ? esc(d.text) : '考え中…';
+      return `<div class="sticky team-${t.k} ${d&&d.text?'':'empty'} ${bestTeam===t.k?'best':''}" style="--tc:var(--${t.k})"><span class="chip tag">${R(t.n)} チーム</span><button class="star" data-act="best" data-key="${key}" data-team="${t.k}" title="ベスト文">★</button><div class="txt">${txt}</div></div>`; }).join('');
+    stage = `${hint}<div class="wb"><div class="wb-cue">${cue}</div><div class="wb-grid">${notes}${state.model ? `<div class="sticky model" style="grid-column:1/-1;min-height:0"><span class="chip tag" style="background:var(--good)">${R('先生[せんせい]の 例[れい]')}</span><div class="txt">${R(model)}</div></div>` : ''}</div></div>`;
+    ctrl = `<button class="btn ghost" data-act="dur" data-v="-10">−10</button><button class="btn ghost" data-act="dur" data-v="10">+10</button><button class="btn ghost" data-act="model">${state.model ? R('例[れい]を かくす') : R('例[れい]を 見[み]る')}</button>${nav(true, s==='c' ? R('つぎへ') : R('つぎへ'))}`;
+  } else if (s==='score'){
+    const mx = Math.max(10, ...TEAMS.map(t => total(t.k)));
+    stage = `<div class="bigscore">${TEAMS.map(t => `<div class="row team-${t.k}"><span>${R(t.n)} チーム</span><span class="track"><span class="fill" style="width:${Math.round(total(t.k)/mx*100)}%"></span></span><span style="text-align:right">${total(t.k)}</span></div>`).join('')}</div>
+      <div class="hint">${R('ミニ 休[やす]み：立[た]って 3人[にん]に「さっきの 文[ぶん]」を 言[い]おう！')}</div>`;
+    ctrl = nav(true, R('つづける'));
+  } else {
+    const mx = Math.max(10, ...TEAMS.map(t => total(t.k)));
+    stage = `<div class="bigscore">${TEAMS.map(t => `<div class="row team-${t.k}"><span>${R(t.n)} チーム</span><span class="track"><span class="fill" style="width:${Math.round(total(t.k)/mx*100)}%"></span></span><span style="text-align:right">${total(t.k)}</span></div>`).join('')}</div>
+      <div class="t-card"><h3>${R('宿題[しゅくだい]')}</h3>${R('今日[きょう]の 文法[ぶんぽう]から 3つ 選[えら]んで、自分[じぶん]の ことで 文[ぶん]を 書[か]こう。')}</div>`;
+    ctrl = `<button class="btn ghost" data-act="prev">◀ ${R('前[まえ]へ')}</button><button class="btn ghost" data-act="reset">${R('はじめに もどる')}</button>`;
+  }
+  const adj = (s==='score'||s==='end') ? `<span class="note">${R('点[てん]を 直[なお]す')}：</span>${TEAMS.map(t => `<span class="team-${t.k}"><button class="btn ghost" style="padding:.2em .6em;border-color:var(--tc);color:var(--ink)" data-act="adj" data-team="${t.k}" data-v="-1">−</button><button class="btn ghost" style="padding:.2em .6em;border-color:var(--tc);color:var(--ink)" data-act="adj" data-team="${t.k}" data-v="1">＋</button></span>`).join('')}` : '';
+  return `<div class="t-top"><div class="title">${R(titleOf())}</div>${showTimer ? timerHTML() : ''}</div>
+    ${errMsg ? `<div class="banner">${esc(errMsg)}</div>` : ''}
+    <div class="t-stage">${stage}</div>
+    <div class="t-bottom">${scoreHTML()}${adj}<div class="t-ctrl">${ctrl}</div></div>`;
+}
+
+/* 先生の操作 */
+function enter(f){
+  const base = { screen:f.s, round:f.round??state.round, qi:f.qi??state.qi, mi:f.mi??state.mi, ti:f.ti??state.ti, model:false };
+  if (f.s==='q'){ patch({ ...base, t0:Date.now(), dur:DUR.q }); }
+  else if (f.s==='a'){
+    const rows = qResult(f.qi), aw = {}; TEAMS.forEach(t => aw[t.k] = 0); rows.forEach(r => aw[r.team] = r.pts);
+    patch({ ...base, awards:{ [f.qi]: aw } });
+  }
+  else if (f.s==='c'){ patch({ ...base, t0:Date.now(), dur:isFree(ITEMS[f.qi]) ? 90 : DUR.c }); }
+  else if (f.s==='mt'){ patch({ ...base, t0:Date.now(), dur:DUR.mt }); }
+  else patch(base);
+}
+function go(d){ const i = flowIndex(state); const n = FLOW[Math.max(0, Math.min(FLOW.length-1, i+d))]; if (n) enter(n); }
+
+/* ========== 学生（スマホ） ========== */
+function studentHTML(){
+  if (!me.team){
+    return `<div class="s-head"><b>${R('文法[ぶんぽう] バトル')}</b></div><div class="s-body">
+      <div class="s-card"><b>${R('グループを 選[えら]んでください')}</b><div class="note">${R('同[おな]じ グループの 人[ひと]は おなじ 色[いろ]を 選[えら]びます')}</div></div>
+      ${TEAMS.map(t => `<button class="btn team-${t.k}" style="background:var(--tc);${t.k==='yellow'?'color:#3b2a00;':''}font-size:1.2rem;padding:1em" data-act="team" data-v="${t.k}">${R(t.n)} チーム</button>`).join('')}
+      <label class="note" for="nm">${R('名前[なまえ]（なくても OK）')}</label><input id="nm" value="${esc(me.name)}" maxlength="20" style="font:inherit;font-size:1.1rem;padding:.6em;border:3px solid var(--line);border-radius:12px"></div>`;
+  }
+  const s = state.screen;
+  let body = '';
+  const it = ITEMS[state.qi];
+  const t = me.team;
+  if (s==='lobby') body = `<div class="s-card white" style="text-align:center"><div style="font-size:1.3rem;font-weight:900">${R('先生[せんせい]が はじめるのを 待[ま]っています')}</div><div class="note">${R('この 画面[がめん]は そのまま')}</div></div>`;
+  else if (s==='q'){
+    const id = `${state.sid}_q${state.qi}_${t}`, a = answers[id];
+    body = `<div class="s-card timer-wrap">${timerHTML()}</div>
+      <div class="s-card"><div class="sentence" style="font-size:1.25rem">${sentHTML(it,false)}</div></div>
+      <div class="s-opts ${Math.max(...it.opts.map(o=>o.replace(/\[[^\]]*\]/g,'').length))>9?'one':''}">${it.opts.map((o,k) => `<button class="s-opt ${a&&a.choice===k+1?'picked':''}" data-act="pick" data-v="${k+1}" ${a?'disabled':''}><span class="no">${k+1}</span><span>${R(o)}</span></button>`).join('')}</div>
+      <div class="s-card white" style="text-align:center">${a ? `${R('グループの 答[こた]え')}： <b style="font-size:1.4rem">${a.choice}${R('番[ばん]')}</b>${a.by?` <span class="note">(${esc(a.by)})</span>`:''}<div class="note">${R('先生[せんせい]が 答[こた]えを 見[み]せるまで 待[ま]とう')}</div>` : R('グループで 相談[そうだん]して、早[はや]く 押[お]そう！ 最初[さいしょ]に 押[お]した 番号[ばんごう]が グループの 答[こた]えです')}</div>`;
+  }
+  else if (s==='a'){
+    const rows = qResult(state.qi), mine = rows.find(r => r.team===t);
+    body = `<div class="s-card white" style="text-align:center">${mine ? (mine.ok ? `<div style="font-size:1.8rem;font-weight:900;color:var(--good)">○ ${R('正解[せいかい]')}！ +${mine.pts}${R('点[てん]')}</div>` : `<div style="font-size:1.8rem;font-weight:900;color:var(--bad)">× ${R('ざんねん')}</div>`) : `<div style="font-size:1.4rem;font-weight:900">${R('時間切[じかんぎ]れ')}</div>`}
+      <div>${R('答[こた]え')}：<b>${it.ans}${R('番[ばん]')}</b></div></div>
+      <div class="s-card"><div class="sentence" style="font-size:1.2rem">${sentHTML(it,true)}</div></div>
+      <div class="s-card white"><b>${R('意味[いみ]')}</b><br>${R(it.imi)}<br><b>${R('形[かたち]')}</b><br>${R(it.kata)}</div>
+      <div class="s-card" style="background:var(--pine);color:#fff;font-weight:700">★ ${R(it.point)}</div>`;
+  }
+  else if (s==='c' || s==='mt'){
+    const key = s==='c' ? `c${state.qi}` : `m${state.mi}_${state.ti}`;
+    const id = `${state.sid}_${key}_${t}`, d = sents[id];
+    let cue;
+    if (s==='c') cue = isFree(it) ? cueHTML(it) : `<b>${R('お題[だい]')}</b>：${R(it.cue)}<div class="note">${esc(it.g)}</div>`;
+    else { const m = MISSIONS[state.mi], tk = m.tasks[state.ti]; cue = `<div class="note">${R(m.name)}</div><b>${state.ti+1}.</b> ${R(tk.t)}<div class="note">${esc(tk.g)}　${R(tk.hint)}</div>`; }
+    const model = s==='c' ? it.model : MISSIONS[state.mi].tasks[state.ti].model;
+    body = `<div class="s-card timer-wrap">${timerHTML()}</div>
+      <div class="s-card white" style="font-size:1.1rem">${cue}</div>
+      <textarea id="s-text" class="s-text" data-key="${key}" maxlength="150" placeholder="グループで そうだんして、1ぶん かこう"></textarea>
+      <button class="btn alt" data-act="send" data-key="${key}" style="font-size:1.15rem;padding:.9em">${R('先生[せんせい]の 画面[がめん]に 送[おく]る')}</button>
+      ${d && d.text ? `<div class="s-card white"><div class="note">${R('グループが 送[おく]った 文[ぶん]')}${d.by?` (${esc(d.by)})`:''}</div><div style="font-family:var(--marker);font-size:1.3rem">${esc(d.text)}</div></div>` : ''}
+      ${state.model ? `<div class="s-card" style="background:#E7F5EC"><b>${R('先生[せんせい]の 例[れい]')}</b><br>${R(model)}</div>` : ''}`;
+  }
+  else if (s==='score' || s==='end'){
+    const mx = Math.max(10, ...TEAMS.map(x => total(x.k)));
+    body = `<div class="s-card white"><b>${R('得点[とくてん]')}</b><div class="bars" style="margin-top:8px">${TEAMS.map(x => `<div class="bar team-${x.k}"><span>${R(x.n)}</span><span class="track"><span class="fill" style="width:${Math.round(total(x.k)/mx*100)}%"></span></span><b style="text-align:right">${total(x.k)}</b></div>`).join('')}</div></div>
+      ${s==='end' ? `<div class="s-card"><b>${R('宿題[しゅくだい]')}</b><br>${R('今日[きょう]の 文法[ぶんぽう]から 3つ 選[えら]んで、自分[じぶん]の ことで 文[ぶん]を 書[か]こう。')}</div>` : `<div class="s-card">${R('ミニ 休[やす]み：立[た]って 3人[にん]に「さっきの 文[ぶん]」を 言[い]おう！')}</div>`}`;
+  }
+  return `<div class="s-head">${teamChip(t)}<span class="note" style="color:#CFE6E1">${online ? '' : R('未接続[みせつぞく]')}</span><button class="btn" style="background:#2F6A66;padding:.3em .8em;font-size:.85rem" data-act="chteam">${R('グループを かえる')}</button></div>
+    ${errMsg ? `<div class="banner">${esc(errMsg)}</div>` : ''}<div class="s-body">${body}</div>`;
+}
+function toast(msg){ const d = document.createElement('div'); d.className='toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+async function register(){
+  if (!db || !me.team) return;
+  try{ await db.doc('players/'+me.dev).set({ team:me.team, name:me.name, at:Date.now() }); }catch(e){}
+}
+async function submitAnswer(choice){
+  if (remaining() <= 0){ toast('時間切れです'); return; }
+  const id = `${state.sid}_q${state.qi}_${me.team}`;
+  const data = { sid:state.sid, q:state.qi, team:me.team, choice, ms:Date.now()-recvAt, by:me.name||'' };
+  answers[id] = answers[id] || data; render();   // 先に画面へ（取れなければ後で直る）
+  if (!db){ return; }
+  try{
+    const r = await db.doc('answers/'+id).acquire({ holder: uid || me.dev, ttlMs:600000, data });
+    if (!r.acquired){ toast('グループの 答えは もう 送られています'); }
+  }catch(e){
+    try{ const ref = db.doc('answers/'+id); const s = await ref.get(); if (!s.exists) await ref.set(data); }
+    catch(e2){ delete answers[id]; errMsg='送信できませんでした。先生に 参加の 設定を 聞いてください。'; render(); }
+  }
+}
+async function sendSentence(key){
+  const ta = $('#s-text'); const text = (ta ? ta.value : '').trim();
+  if (!text){ toast('文を 書いてください'); return; }
+  if (remaining() <= 0){ toast('時間切れです'); return; }
+  const id = `${state.sid}_${key}_${me.team}`;
+  const data = { sid:state.sid, key, team:me.team, text, by:me.name||'', at:Date.now() };
+  sents[id] = data;
+  if (!db){ toast('未接続です'); render(); return; }
+  try{ await db.doc('sentences/'+id).set(data); toast('送りました！'); drafts[key] = ''; if (ta) ta.value=''; }
+  catch(e){ delete sents[id]; errMsg='送信できませんでした。先生に 参加の 設定を 聞いてください。'; }
+  render();
+}
+
+/* ========== ひとりで練習 ========== */
+function soloHTML(){
+  const head = `<div class="s-head"><b>${R('ひとりで 練習[れんしゅう]')}</b><span>${solo.done ? '' : `${solo.i+1} / ${NQ}`}</span><button class="btn" style="background:#2F6A66;padding:.3em .8em;font-size:.85rem" data-act="home">${R('もどる')}</button></div>`;
+  if (solo.done){
+    return head + `<div class="s-body"><div class="s-card white" style="text-align:center"><div style="font-size:1.6rem;font-weight:900">${solo.score} / ${NQ} ${R('問[もん] 正解[せいかい]')}</div>
+      ${solo.missed.length ? `<div class="note">${R('もう一度[いちど] やる 問題[もんだい]')}： ${solo.missed.map(n => n).join('・')}</div>` : `<div>${R('すごい！ 全問[ぜんもん] 正解[せいかい]です')}</div>`}</div>
+      <button class="btn alt" data-act="solo-restart">${R('もういちど')}</button></div>`;
+  }
+  const it = ITEMS[solo.i];
+  let body = '';
+  if (solo.step==='q'){
+    body = `<div class="s-card"><div class="sentence" style="font-size:1.25rem">${sentHTML(it,false)}</div></div>
+      <div class="s-opts ${Math.max(...it.opts.map(o=>o.replace(/\[[^\]]*\]/g,'').length))>9?'one':''}">${it.opts.map((o,k) => `<button class="s-opt" data-act="solo-pick" data-v="${k+1}"><span class="no">${k+1}</span><span>${R(o)}</span></button>`).join('')}</div>`;
+  } else if (solo.step==='a'){
+    const ok = solo.pick===it.ans;
+    body = `<div class="s-card white" style="text-align:center"><div style="font-size:1.8rem;font-weight:900;color:${ok?'var(--good)':'var(--bad)'}">${ok?'○ '+R('正解[せいかい]'):'× '+R('ざんねん')}</div><div>${R('答[こた]え')}：<b>${it.ans}${R('番[ばん]')}</b></div></div>
+      <div class="s-card"><div class="sentence" style="font-size:1.2rem">${sentHTML(it,true)}</div></div>
+      <div class="s-opts one">${it.opts.map((o,k) => `<div class="s-opt ${k+1===it.ans?'right':(k+1===solo.pick?'wrong':'')}"><span class="no">${k+1}</span><span>${R(o)}</span>${it.why[k+1]?`<span class="note">${R(it.why[k+1])}</span>`:''}</div>`).join('')}</div>
+      <div class="s-card white"><b>${R('意味[いみ]')}</b><br>${R(it.imi)}<br><b>${R('形[かたち]')}</b><br>${R(it.kata)}</div>
+      <div class="s-card" style="background:var(--pine);color:#fff;font-weight:700">★ ${R(it.point)}</div>
+      <button class="btn alt" data-act="solo-next">${R('チャレンジへ')} ▶</button>`;
+  } else {
+    body = `<div class="s-card white" style="font-size:1.1rem">${isFree(it) ? cueHTML(it) : `<b>${R('チャレンジ')}</b><br>${R('お題[だい]')}：${R(it.cue)}<div class="note">${esc(it.g)}</div>`}</div>
+      <textarea id="s-text" class="s-text" data-key="solo${solo.i}" placeholder="1ぶん かこう"></textarea>
+      <button class="btn ghost" data-act="solo-model">${R('先生[せんせい]の 例[れい]を 見[み]る')}</button>
+      ${solo.showModel ? `<div class="s-card" style="background:#E7F5EC">${R(it.model)}</div>` : ''}
+      <button class="btn alt" data-act="solo-next2">${solo.i<NQ-1 ? R('次[つぎ]の 問題[もんだい]') : R('おわり')} ▶</button>`;
+  }
+  return head + `<div class="s-body">${body}</div>`;
+}
+
+/* ========== タイマー ========== */
+function remaining(){
+  const base = mode==='teacher' ? state.t0 : recvAt;
+  return (state.dur||20) - (Date.now()-base)/1000;
+}
+function tick(){
+  document.querySelectorAll('[data-timer]').forEach(el => {
+    const r = Math.max(0, remaining()), d = state.dur||20;
+    el.querySelector('.num').textContent = Math.ceil(r);
+    el.querySelector('i').style.width = Math.max(0, Math.min(100, r/d*100)) + '%';
+    el.classList.toggle('low', r <= 5);
+  });
+}
+setInterval(tick, 250);
+
+/* ========== 操作（クリック） ========== */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act, v = b.dataset.v;
+  if (a==='mode'){ mode = v; if (v==='student' && me.team) register(); render(); }
+  else if (a==='home'){ mode = null; render(); }
+  else if (a==='team'){ const nm = $('#nm'); me.name = nm ? nm.value.trim() : me.name; me.team = v; LS.set('gb_team', v); LS.set('gb_name', me.name); register(); render(); }
+  else if (a==='chteam'){ me.team = null; LS.set('gb_team',''); render(); }
+  else if (a==='pick') submitAnswer(parseInt(v,10));
+  else if (a==='send') sendSentence(b.dataset.key);
+  else if (a==='start'){ const sid = Math.random().toString(36).slice(2,8); patch({ screen:'q', sid, qi:0, t0:Date.now(), dur:DUR.q, model:false, awards:{}, best:{}, manual:{} }, true); }
+  else if (a==='next') go(1);
+  else if (a==='prev') go(-1);
+  else if (a==='reset') patch({}, true);
+  else if (a==='dur') patch({ dur: Math.max(5, (state.dur||20) + parseInt(v,10)) });
+  else if (a==='model') patch({ model: !state.model });
+  else if (a==='best'){ const k = b.dataset.key, t = b.dataset.team; patch({ best:{ [k]: (state.best||{})[k]===t ? '' : t } }); }
+  else if (a==='adj'){ const t = b.dataset.team; patch({ manual:{ [t]: ((state.manual||{})[t]||0) + parseInt(v,10) } }); }
+  /* ひとりで練習 */
+  else if (a==='solo-pick'){ solo.pick = parseInt(v,10); if (solo.pick===ITEMS[solo.i].ans) solo.score++; else solo.missed.push(ITEMS[solo.i].n); solo.step='a'; render(); }
+  else if (a==='solo-next'){ solo.step='c'; solo.showModel=false; render(); }
+  else if (a==='solo-model'){ solo.showModel = !solo.showModel; render(); }
+  else if (a==='solo-next2'){ if (solo.i<NQ-1){ solo.i++; solo.step='q'; solo.pick=null; solo.showModel=false; } else solo.done=true; render(); window.scrollTo(0,0); }
+  else if (a==='solo-restart'){ solo = { i:0, step:'q', pick:null, score:0, missed:[], done:false }; render(); }
+});
+init();
+</script>
+</body>
+</html>
